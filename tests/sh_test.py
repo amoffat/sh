@@ -1476,6 +1476,50 @@ sys.stdout.write(str(sys.argv[1:]))
         out = pythons.bake(py.name).bake(a=True).bake(a=False)()
         self.assertNotIn("'-a'", out)
 
+    def test_bake_repeated_boolean_override(self):
+        py = create_tmp_test(
+            """
+import sys
+sys.stdout.write(str(sys.argv[1:]))
+"""
+        )
+        for name, flag in (("a", "-a"), ("verbose", "--verbose")):
+            for values, enabled in (
+                ((False, True, False), False),
+                ((True, False, True, False), False),
+                ((False, True, False, True), True),
+                ((True, False, False, True, False), False),
+            ):
+                with self.subTest(name=name, values=values):
+                    # Positional flags and non-boolean options must survive.
+                    cmd = pythons.bake(py.name, "before", flag, neighbor="value")
+                    for value in values:
+                        cmd = cmd.bake(**{name: value})
+                    expected = ["before", flag, "--neighbor=value"]
+                    if enabled:
+                        expected.append(flag)
+                    expected.append("after")
+                    self.assertEqual(cmd("after"), str(expected))
+
+    def test_bake_repeated_boolean_call_override(self):
+        py = create_tmp_test(
+            """
+import sys
+sys.stdout.write(str(sys.argv[1:]))
+"""
+        )
+        for name, flag in (("a", "-a"), ("verbose", "--verbose")):
+            with self.subTest(name=name):
+                orig = pythons.bake(py.name, "before", neighbor="value")
+                orig = orig.bake(**{name: False}).bake(**{name: True})
+                disabled = ["before", "--neighbor=value", "after"]
+                enabled = ["before", "--neighbor=value", flag, "after"]
+                self.assertEqual(orig("after", **{name: False}), str(disabled))
+                self.assertEqual(orig("after"), str(enabled))
+                cmd = orig.bake(**{name: False})
+                self.assertEqual(cmd("after"), str(disabled))
+                self.assertEqual(cmd("after", **{name: True}), str(disabled + [flag]))
+
     def test_arg_preprocessor(self):
         py = create_tmp_test(
             """
