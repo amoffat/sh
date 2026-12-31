@@ -2400,6 +2400,32 @@ sys.stdout.write(sys.argv[1])
         out = pythons(py.name, _in=input)
         self.assertEqual(out, "HERPDERP")
 
+    def test_stringio_out_bufsize_splits_character(self):
+        """a chunk that ends in the middle of a character must not lose text"""
+        text = "a\u00e9" * 10
+        py = create_tmp_test(
+            """
+import sys
+sys.stdout.buffer.write(("a\\u00e9" * 10).encode("utf-8"))
+"""
+        )
+
+        out = StringIO()
+        python(py.name, _out=out, _out_bufsize=4, _encoding="utf-8")
+        self.assertEqual(out.getvalue(), text)
+
+    def test_stringio_out_ends_in_the_middle_of_a_character(self):
+        py = create_tmp_test(
+            """
+import sys
+sys.stdout.buffer.write(b"ab\\xc3")
+"""
+        )
+
+        out = StringIO()
+        python(py.name, _out=out, _encoding="utf-8", _decode_errors="replace")
+        self.assertEqual(out.getvalue(), "ab\ufffd")
+
     def test_internal_bufsize(self):
         py = create_stdin_transform_test()
         output = pythons(py.name, _in="a" * 1000, _internal_bufsize=100, _out_bufsize=0)
