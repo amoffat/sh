@@ -1911,6 +1911,23 @@ exit(34)
 
         self.assertRaises(sh.ErrorReturnCode_34, asyncio.run, producer())
 
+    def test_async_iter_stays_exhausted(self):
+        async def consume(code):
+            cmd = python("-c", f"print('hello'); exit({code})", _async=True)
+            it = aiter(cmd)
+            self.assertEqual(await anext(it), "hello\n")
+            expected = sh.ErrorReturnCode_34 if code else StopAsyncIteration
+            with self.assertRaises(expected):
+                await anext(it)
+            with self.assertRaises(StopAsyncIteration):
+                await asyncio.wait_for(anext(it), timeout=5)
+            with self.assertRaises(StopAsyncIteration):
+                await asyncio.wait_for(anext(aiter(cmd)), timeout=5)
+
+        for code in (0, 34):
+            with self.subTest(code=code):
+                asyncio.run(consume(code))
+
     def test_async_return_cmd(self):
         py = create_tmp_test(
             """
