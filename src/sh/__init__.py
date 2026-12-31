@@ -25,6 +25,7 @@ https://github.com/amoffat/sh
 # THE SOFTWARE.
 # ===============================================================================
 import asyncio
+import codecs
 import platform
 from collections import deque
 from collections.abc import Mapping
@@ -3142,12 +3143,17 @@ def get_cstringio_chunk_consumer(handler):
 
 
 def get_stringio_chunk_consumer(handler, encoding, decode_errors):
+    # a chunk can end in the middle of a character
+    decoder = codecs.getincrementaldecoder(encoding)(decode_errors)
+
     def process(chunk):
-        handler.write(chunk.decode(encoding, decode_errors))
+        handler.write(decoder.decode(chunk))
         return False
 
     def finish():
-        pass
+        rest = decoder.decode(b"", True)
+        if rest:
+            handler.write(rest)
 
     return process, finish
 
