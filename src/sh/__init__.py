@@ -873,8 +873,9 @@ class RunningCommand:
                     return errno.EWOULDBLOCK
             else:
                 if chunk is None:
-                    self.wait()
+                    # The end marker is consumed even if wait() raises.
                     self._stopped_iteration = True
+                    self.wait()
                     raise StopIteration()
                 try:
                     return chunk.decode(
@@ -926,6 +927,10 @@ class RunningCommand:
         return self
 
     async def __anext__(self):
+        # Once the connector's final marker has been consumed, no more
+        # items can arrive. Leave a queued marker for error propagation.
+        if self._aio_task.done() and self._aio_queue.empty():
+            raise StopAsyncIteration
         chunk = await self._aio_queue.get()
         if chunk is not None:
             return chunk
